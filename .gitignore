@@ -1,0 +1,10 @@
+/build/
+/local/
+*.jks
+*.keystore
+*.apk
+*.img
+*.suprx
+*.elf
+__pycache__/
+.DS_Store

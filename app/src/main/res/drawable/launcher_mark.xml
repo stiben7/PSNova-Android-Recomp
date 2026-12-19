@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- a bright star with a tilted ring around it -->
+    <group android:rotation="-24" android:pivotX="54" android:pivotY="54">
+        <path android:strokeColor="#4F9BFF" android:strokeWidth="2.6" android:strokeLineCap="round"
+            android:pathData="M 80 46.6 A 29 10.5 0 1 1 28 46.6" />
+        <path android:strokeColor="#664F9BFF" android:strokeWidth="1.4" android:strokeLineCap="round"
+            android:pathData="M 72.5 43.6 A 29 10.5 0 0 0 35.5 43.6" />
+    </group>
+    <path android:pathData="M 54 26 Q 56.6 51.4 82 54 Q 56.6 56.6 54 82 Q 51.4 56.6 26 54 Q 51.4 51.4 54 26 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="28">
+                <item android:color="#FFFFFF" android:offset="0" />
+                <item android:color="#A9EBFF" android:offset="0.35" />
+                <item android:color="#3D8BFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#B7ECFF" android:pathData="M 73 32 Q 73.6 37.4 79 38 Q 73.6 38.6 73 44 Q 72.4 38.6 67 38 Q 72.4 37.4 73 32 Z" />
+</vector>

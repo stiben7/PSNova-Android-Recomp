@@ -1,0 +1,30 @@
+<resources>
+    <style name="PSNova" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#87E0FF</item>
+        <item name="android:colorBackground">#0A193B</item>
+        <item name="android:windowBackground">#0A193B</item>
+        <!-- Android draws these over the game when it comes from a full screen home: keep them clear -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:textColorPrimary">#E8F6FF</item>
+        <item name="android:textColorSecondary">#ACC5E5</item>
+        <item name="android:colorControlHighlight">#23548D</item>
+        <item name="android:colorButtonNormal">#142C56</item>
+        <item name="android:alertDialogTheme">@style/PSNovaDialog</item>
+    </style>
+    <style name="PSNovaFullscreen" parent="PSNova">
+        <item name="android:windowFullscreen">true</item>
+    </style>
+    <style name="PSNovaDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#87E0FF</item>
+        <item name="android:colorBackground">#142C56</item>
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:textColorPrimary">#E8F6FF</item>
+        <item name="android:textColorSecondary">#ACC5E5</item>
+        <item name="android:colorButtonNormal">#23548D</item>
+    </style>
+</resources>
