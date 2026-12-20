@@ -403,8 +403,9 @@ public final class HomeActivity extends Activity {
             item(card, "Add-on content", "Add your own decrypted DLC", this::dlcMenu);
             DriverStore.Driver driver = drivers.selected();
             item(card, "GPU driver", driver == null ? "System driver" : driver.label, this::driverMenu);
+            item(card, "Screen shape", ScreenShape.NAMES[ScreenShape.current(this)] + ". Your screen: " + ScreenShape.screen(this), this::shapeMenu);
             item(card, "Game files and logs", "Set up again, save a log or remove the game", this::dataMenu);
-            TextView tip = text(card, "Graphics, frame rate, controls and the stats overlay are in the game: press Start + Select or tap the cog.",
+            TextView tip = text(card, "More graphics settings, frame rate, controls and the stats overlay are in the game: press Start + Select or tap the cog. A narrower screen shape like 4:3 trims the sides and moves the HUD in, so nothing is stretched.",
                     13, BrandColors.SUBTLE, 400);
             tip.setPadding(dp(12), dp(10), dp(12), dp(8));
         } else {
@@ -647,6 +648,21 @@ public final class HomeActivity extends Activity {
                 String name = names.get(choice - 2);
                 ask("Remove " + name + "?", "You can add it again from your own files.", "Remove",
                         () -> task("Removed.", () -> addons.remove(name)));
+            }
+        });
+    }
+
+    private void shapeMenu() {
+        String[] rows = new String[ScreenShape.NAMES.length];
+        int now = ScreenShape.current(this);
+        for (int i = 0; i < rows.length; i++)
+            rows[i] = (i == now ? "\u2713 " : "") + ScreenShape.NAMES[i] + (i == 0 ? ", matches your screen" : "");
+        menu("Screen shape", rows, index -> {
+            try {
+                ScreenShape.choose(this, index);
+                refresh();
+            } catch (IOException failed) {
+                message("Screen shape", "The setting could not be saved: " + failed.getMessage());
             }
         });
     }

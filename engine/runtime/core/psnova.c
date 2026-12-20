@@ -13,6 +13,7 @@
 #include "settings.h"
 #include <pthread.h>
 #include <string.h>
+#include <stdlib.h>
 
 int display_frame_rate(void);   /* display.c: the rate in effect */
 
@@ -85,6 +86,10 @@ static float setting(const char *key, float def, float lo, float hi) {
 	const float v = (float)settings_float(key, def);
 	return v >= lo ? (v <= hi ? v : hi) : lo;
 }
+
+/* The HUD is the game's 2D draws (w = 1) into the shown frame: on a narrower screen shape they move in with the trimmed
+ * sides (gfx_gpu.c hud_layout, gfx/screen_shape.h). Set before the first draw reads it; launch.txt can still override it. */
+__attribute__((constructor)) static void psnova_env(void) { setenv("RECOMP_HUD_DRAWS", "2d", 0); }
 
 void psnova_frame(void) {
 	fps = (unsigned)display_frame_rate();

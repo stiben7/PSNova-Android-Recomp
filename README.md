@@ -12,6 +12,7 @@ PSNova Recomp is a static recompilation of Phantasy Star Nova (PCSG00351) for An
 
 * 30, 60 and 120 fps. 30 is the original. 60 runs at the right speed. 120 is experimental.
 * Internal resolution from x1 (960 x 544) up.
+* Screen shape for 4:3, 3:2 and 16:10 screens, or Auto to match your device. The sides are trimmed and the HUD moves in, so nothing is stretched.
 * Shadow filter, anti aliasing, anisotropic filtering, sharpening and bloom.
 * A floating blue settings menu that opens over the game.
 * A settings cog that you can move, resize, restyle, lock or turn off. Start + Select always opens the menu.

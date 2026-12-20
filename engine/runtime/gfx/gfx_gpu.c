@@ -17,6 +17,7 @@
  * of 3*ntriangles sequential vertices -- simpler than threading index buffers and strip/fan
  * topology through the translator's gl_VertexIndex-only vertex-fetch model.
  */
+#include "screen_shape.h"
 #include <SDL3/SDL.h>
 #include "gpulock.h"   /* every SDL submit/fence call below is the locked one: Homebrew SDL 3.4.16's Metal fence race, see that header */
 #include "gaps.h"   /* GAPS-01 */
@@ -3179,8 +3180,11 @@ hit:
  * have its world squeezed */
 static int hud_draws(void) { static int v = -1; if (v < 0) { const char *e = getenv("RECOMP_HUD_DRAWS"); v = !e ? 0 : !strcmp(e, "scene") ? 2 : !strcmp(e, "2d") ? 1 : 0; } return v; }
 int gfx_gpu_hud_supported(void) { return hud_draws() != 0; }
+/* a narrower screen shape (gfx/screen_shape.h, window.c): the picture's sides are trimmed, and the HUD moves in with them */
+float window_shape_keep(void);
+static int hud_on(void) { return window_aspect_widen() >= 1.01f || window_shape_keep() < 0.999f; }
 static int hud_classify(const GfxDraw *d, float out[4]) {   /* 1: a HUD draw, its NDC extent in out */
-	if (window_aspect_widen() < 1.01f || !hud_mode_cur || !hud_draws()) return 0;
+	if (!hud_on() || !hud_mode_cur || !hud_draws()) return 0;
 	uint64_t t0 = us_now(); float b[6];
 	int ok = gfx_draw_clip_bounds(d, 16, b), hud = ok && (hud_draws() == 2 || (b[4] > 0.999f && b[5] < 1.001f)) && b[1] - b[0] < 1.8f && b[3] - b[2] < 1.8f;   /* (full height: a backdrop, see above) */
 	t_hud += us_now() - t0;
@@ -4984,10 +4988,11 @@ static char fm_tag[320];   /* RECOMP_GPU_FENCE_TRACE: the tag of the next fence 
  * are drawn where the game projects their target (with the widened camera), so they stay on it. 16:9: the edge groups
  * close in to a centred 16:9 frame (their anchor the centre), the rest as in edges. */
 static void hud_layout(void) {
-	const float k = window_aspect_widen();
+	const float k = window_aspect_widen(), keep = window_shape_keep();
+	const int trim = k < 1.01f && keep < 0.999f;   /* a narrower shape: the pieces only move in (shape_f), at the edges' anchors */
 	int idx[256], n = 0;
 	for (int i = 0; i < batch.n && n < 256; i++) if (batch.d[i].hud) idx[n++] = i;
-	if (!n || k < 1.01f) return;
+	if (!n || (k < 1.01f && !trim)) return;
 	int par[256]; float g[256][4];
 	for (int a = 0; a < n; a++) {   /* containment: the largest earlier draw holding 60% of this one's box -- a panel's contents
 		 * come after it; what was drawn before is behind it (Uncharted's main-menu labels under a dialog, which went with it) */
@@ -5031,7 +5036,8 @@ static void hud_layout(void) {
 	}
 	for (int a = 0; a < n; a++) if (par[a] == a) {
 		const float cx = 0.5f * (g[a][0] + g[a][1]), w = g[a][1] - g[a][0];
-		anc[a] = hud_mode_cur == 3 ? 0.0f : edge[a] ? (hud_mode_cur == 1 ? 0.0f : (float)edge[a]) : (fabsf(cx) < 0.15f && w < 0.5f) ? 0.0f : cx;
+		anc[a] = trim ? (edge[a] ? (float)edge[a] : (fabsf(cx) < 0.15f && w < 0.5f) ? 0.0f : cx)   /* (a trim keeps every piece at its own edge) */
+		       : hud_mode_cur == 3 ? 0.0f : edge[a] ? (hud_mode_cur == 1 ? 0.0f : (float)edge[a]) : (fabsf(cx) < 0.15f && w < 0.5f) ? 0.0f : cx;
 	}
 	{	static int log = -1; if (log < 0) { const char *e = getenv("RECOMP_HUD_LOG"); log = e ? atoi(e) : 0; }
 		if (log >= 2) for (int a = 0; a < n; a++) if (par[a] == a) {   /* RECOMP_HUD_LOG=2: the groups */
@@ -5041,7 +5047,8 @@ static void hud_layout(void) {
 	}
 	for (int a = 0; a < n; a++) {
 		SDL_GPUViewport *vp = &batch.d[idx[a]].vp; const float A = anc[par[a]];
-		vp->x += 0.5f * (A + 1.0f) * vp->w * (1.0f - 1.0f / k); vp->w /= k;   /* NDC A lands where it did; everything about it 1/k as wide */
+		if (trim) vp->x += 0.5f * vp->w * (shape_f(A, keep) - A);   /* the piece's shape as it was, moved to where its anchor goes */
+		else { vp->x += 0.5f * (A + 1.0f) * vp->w * (1.0f - 1.0f / k); vp->w /= k; }   /* NDC A lands where it did; everything about it 1/k as wide */
 		n_hud_draws++;
 	}
 }

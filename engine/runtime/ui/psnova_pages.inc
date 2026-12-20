@@ -29,6 +29,14 @@ static void page_graphics(void) {
 		ui::row("Picture fit", "How the game's picture fills the screen.", note_s("aspect"));
 		{	int am = window_get_aspect(); const char *names[3] = {"Fit##pf", "Stretch##pf", "Fill##pf"};
 			if (ui::segmented(names, 3, &am)) window_set_aspect(am); }
+		ui::row("Screen shape", "Auto matches your screen. A narrower shape like 4:3 trims the sides of the picture and moves the HUD in, so nothing is stretched.", note_s("screen_shape"));
+		{	static const char *const ids[5] = {"auto", "16:9", "16:10", "3:2", "4:3"};
+			char cur[16]; settings_str("screen_shape", "auto", cur, sizeof cur);
+			int v = 0; for (int i = 0; i < 5; i++) if (!std::strcmp(cur, ids[i])) v = i;
+			const char *names[5] = {"Auto##ss", "16:9##ss", "16:10##ss", "3:2##ss", "4:3##ss"};
+			if (ui::segmented(names, 5, &v)) { settings_set_str("screen_shape", ids[v]); save_settings(); }
+			uint32_t pw = 0, ph = 0; window_pixel_size(&pw, &ph);
+			if (pw && ph) ImGui::TextDisabled("Your screen: %u x %u, %.2f : 1", pw, ph, (double)pw / ph); }
 		ui::row("Sharpening", "Sharpens the finished picture. It helps most at x1 and x2.", note_flt("sharpen", settings_float("sharpen", 0.35)));
 		pn_percent("sharpen", 0.35, 0, 100);
 		ui::rows_end();

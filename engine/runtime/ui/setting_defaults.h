@@ -9,7 +9,7 @@
 inline const char *setting_default(const char *k) {
 	static const struct { const char *k, *v; } d[] = {
 		{"render_scale", "1"}, {"fullscreen", "0"}, {"aspect_ratio", "native"}, {"hud_layout", "edges"},
-		{"aspect", "fit"}, {"frame_rate", "60"}, {"camera_speed", "1"}, {"bloom", "1"},
+		{"aspect", "fit"}, {"screen_shape", "auto"}, {"frame_rate", "60"}, {"camera_speed", "1"}, {"bloom", "1"},
 		{"cog", "1"}, {"cog_size", "1"}, {"cog_alpha", "0.7"}, {"cog_style", "0"}, {"cog_lock", "0"}, {"osb_alpha", "1"}, {"post_aa", "1"}, {"sharpen", "0.35"}, {"anisotropy", DEFAULT_ANISOTROPY_STR},
 		{"shadow_filter", "1"}, {"full_res_world", "1"}, {"ssao", "0"}, {"ssao_strength", "1"}, {"osd", "0"}, {"osd_x", "0"}, {"osd_y", "0"}, {"osd_size", "1"}, {"osd_alpha", "0.85"}, {"menu_pause", "0"},
 		{"input_mode", "auto"}, {"mouse_look", "1"}, {"raw_look", "1"}, {"mouse_sens", "1"},

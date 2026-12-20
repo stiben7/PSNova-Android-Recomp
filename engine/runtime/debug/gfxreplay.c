@@ -347,5 +347,6 @@ int main(int argc, char **argv) {
 /* gfx_gpu.c asks the window how much wider than native to render (window.c); a replay renders native */
 /* replays compare against the software path: no anisotropic filtering unless RECOMP_ANISO asks (gfx_gpu.c aniso_want) */
 __attribute__((constructor)) static void replay_aniso_default(void) { env_default("RECOMP_ANISO", "1"); env_default("RECOMP_SHADOW_FILTER", "0"); }   /* (replays compare against the software path: no anisotropy, the game's own one-tap shadows, unless asked) */
-float window_aspect_widen(void) { const char *e = getenv("RECOMP_REPLAY_WIDEN"); return e ? (float)atof(e) : 1.0f; }   /* RECOMP_REPLAY_WIDEN=k: test the wider-x paths */
+float window_aspect_widen(void) { const char *e = getenv("RECOMP_REPLAY_WIDEN"); return e ? (float)atof(e) : 1.0f; }
+float window_shape_keep(void) { const char *e = getenv("RECOMP_REPLAY_SHAPE"); return e ? (float)atof(e) : 1.0f; }   /* RECOMP_REPLAY_SHAPE=c: a trimmed, narrower picture (screen_shape.h) */   /* RECOMP_REPLAY_WIDEN=k: test the wider-x paths */
 void overlay_toast(const char *msg, double seconds) { (void)msg; (void)seconds; }   /* (F4's FSR toggle says so on screen: no window here) */

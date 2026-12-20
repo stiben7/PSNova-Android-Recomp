@@ -49,6 +49,7 @@
 #include "dump_fit.h"
 #include "touch_controls.h"
 #include "finger_slots.h"
+#include "../gfx/screen_shape.h"
 #include "cog.h"   /* the floating settings button */
 #include "osb_pad.h"   /* (SAVEDLG-TOUCH) the on-screen buttons as a dialog's controller */
 #include "device_pick.h"   /* (UI-02b) the chosen controller by name, else the first */
@@ -439,6 +440,14 @@ void window_set_size(int mult) {
  * Only for a game whose conf declares such a hook (RECOMP_ASPECT_HOOK=1 in its RUN_ENV): without one the
  * picture would only be stretched. 1 = native (960:544, 1.765:1). */
 static volatile uint32_t win_pw, win_ph;   /* the swapchain's size in pixels, as the present loop last saw it */
+/* the share of the picture's width kept for a narrower screen (settings "screen_shape", gfx/screen_shape.h): worked out
+ * once a loop by the present loop, read by every draw (gfx_gpu.c's HUD) and every touch */
+static volatile float shape_c = 1.0f;
+float window_shape_keep(void) { return shape_c; }
+static void shape_update(void) {
+	char b[16]; settings_str("screen_shape", "auto", b, sizeof b);
+	shape_c = shape_keep(b, win_pw, win_ph);
+}
 int window_aspect_supported(void) { static int v = -1; if (v < 0) { const char *e = getenv("RECOMP_ASPECT_HOOK"); v = e && *e == '1'; } return v; }
 float window_aspect_widen(void) {
 	if (!window_aspect_supported()) return 1.0f;
@@ -462,22 +471,24 @@ float window_aspect_widen(void) {
 static void present_rect(float ww, float wh, float sw, float sh,
                           float *sx, float *sy, float *sw_out, float *sh_out,
                           float *dx, float *dy, float *dw, float *dh) {
+	/* a narrower screen shape: only the middle csw of the frame is the picture (gfx/screen_shape.h) */
+	const float c = shape_c, csw = sw * c, csx = (sw - csw) * 0.5f;
 	switch (aspect_mode) {
 	case ASPECT_STRETCH:
-		*sx = 0; *sy = 0; *sw_out = sw; *sh_out = sh;
+		*sx = csx; *sy = 0; *sw_out = csw; *sh_out = sh;
 		*dx = 0; *dy = 0; *dw = ww; *dh = wh;
 		break;
 	case ASPECT_FILL: {
-		float wa = ww / wh, sa = (960.0f / 544.0f) * window_aspect_widen();   /* the picture's shape, whatever the frame's pixel ratio (gfx_gpu.c may render it wider) */
-		if (wa > sa) { *sw_out = sw; *sh_out = sh * sa / wa; *sx = 0; *sy = (sh - *sh_out) * 0.5f; }
-		else { *sh_out = sh; *sw_out = sw * wa / sa; *sy = 0; *sx = (sw - *sw_out) * 0.5f; }
+		float wa = ww / wh, sa = (960.0f / 544.0f) * window_aspect_widen() * c;   /* the picture's shape, whatever the frame's pixel ratio (gfx_gpu.c may render it wider) */
+		if (wa > sa) { *sw_out = csw; *sh_out = sh * sa / wa; *sx = csx; *sy = (sh - *sh_out) * 0.5f; }
+		else { *sh_out = sh; *sw_out = csw * wa / sa; *sy = 0; *sx = (sw - *sw_out) * 0.5f; }
 		*dx = 0; *dy = 0; *dw = ww; *dh = wh;
 		break;
 	}
 	default: {   /* ASPECT_FIT: the whole frame, letterboxed, shown window_aspect_widen() times wider than native */
-		float ew = sh * (960.0f / 544.0f) * window_aspect_widen();   /* the picture's width at this height: its shape, not the frame's pixel ratio (gfx_gpu.c may render it wider) */
+		float ew = sh * (960.0f / 544.0f) * window_aspect_widen() * c;   /* the picture's width at this height: its shape, not the frame's pixel ratio (gfx_gpu.c may render it wider) */
 		float s = ww / ew < wh / sh ? ww / ew : wh / sh;
-		*sx = 0; *sy = 0; *sw_out = sw; *sh_out = sh;
+		*sx = csx; *sy = 0; *sw_out = csw; *sh_out = sh;
 		*dw = ew * s; *dh = sh * s; *dx = (ww - *dw) * 0.5f; *dy = (wh - *dh) * 0.5f;
 	}
 	}
@@ -495,6 +506,10 @@ static int mouse_to_touch(float mx, float my, int clamp, int *tx, int *ty) {
 	if (!clamp && (u < 0 || u >= 1 || v < 0 || v >= 1)) return 0;
 	u = u < 0 ? 0 : u > 0.9999f ? 0.9999f : u; v = v < 0 ? 0 : v > 0.9999f ? 0.9999f : v;
 	float px = sx + u * sw, py = sy + v * sh;   /* a point in the 960x544 screen, inside the visible crop */
+	if (shape_c < 0.999f) {   /* a narrower shape moved the HUD in: back to where the game drew what is under the finger */
+		px = (shape_inv(px / 480.f - 1.f, shape_c) + 1.f) * 480.f;
+		px = px < 0 ? 0 : px > 959.99f ? 959.99f : px;
+	}
 	*tx = (int)(px * 2.f); *ty = (int)(py * 2.f);
 	return 1;
 }
@@ -505,7 +520,9 @@ static void touch_to_point(int tx, int ty, float *x, float *y) {
 	int w = 0, h = 0; SDL_GetWindowSize(win, &w, &h);
 	float sx, sy, sw, sh, dx, dy, dw, dh;
 	present_rect((float)w, (float)h, 960.f, 544.f, &sx, &sy, &sw, &sh, &dx, &dy, &dw, &dh);
-	*x = dx + (tx * 0.5f - sx) / sw * dw; *y = dy + (ty * 0.5f - sy) / sh * dh;
+	float px = tx * 0.5f;
+	if (shape_c < 0.999f) px = (shape_f(px / 480.f - 1.f, shape_c) + 1.f) * 480.f;   /* (mouse_to_touch's map, turned around) */
+	*x = dx + (px - sx) / sw * dw; *y = dy + (ty * 0.5f - sy) / sh * dh;
 }
 
 /* ---- the Controls page (read-only): what the mapping tables (kb_bind.h, pad_rows.h) don't show -- the look, the touch
@@ -1981,6 +1998,7 @@ void window_run(void *(*fn)(void *), void *arg) {
 		metrics_add_window_acquire(t_blit2 - t_blit1);   /* (the performance log's acquire_ms: what the swapchain made this loop wait) */
 		if (acq_unlock) gfx_lock_enter();
 		if (got_swap && ww && wh) { win_pw = ww; win_ph = wh; }
+		shape_update();
 		/* the frame to show, picked after the drawable wait: whatever the game flipped while this loop
 		 * waited for vsync goes out now, not a refresh later */
 		pthread_mutex_lock(&lock);
