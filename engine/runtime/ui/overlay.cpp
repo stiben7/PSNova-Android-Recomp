@@ -272,8 +272,9 @@ int overlay_is_open(void) { return g_ctx && g_open; }
  * audio actually poll) */
 /* The settings themselves do not stop the game: it plays on behind them, so a change shows at once. A card that waits
  * for an answer does, and so do the Pause button and the setting "menu_pause". */
+static bool g_background;   /* the app is not on the screen */
 static void apply_pause(void) {
-	g_hold = g_paused || (g_open && (g_menu_pause || g_prep_card || g_layout_card || g_quit_card));
+	g_hold = g_background || g_paused || (g_open && (g_menu_pause || g_prep_card || g_layout_card || g_quit_card));
 	display_set_paused(g_hold);
 }
 void overlay_open(void) { if (g_ctx) { intro_end(); g_menu_pause = settings_int("menu_pause", 0) != 0; g_open = true; apply_pause(); } }   /* (F10 over the touch card: it's skipped) */
@@ -293,6 +294,7 @@ void overlay_close(void) {   /* closing the menu resumes: a Game > Pause doesn't
 }
 void overlay_toggle(void) { if (g_open) overlay_close(); else overlay_open(); }
 void overlay_set_paused(int on) { if (g_ctx) { g_paused = on != 0; apply_pause(); } }
+void overlay_set_background(int on) { if (g_ctx) { g_background = on != 0; apply_pause(); } }
 int overlay_game_paused(void) { return g_ctx && g_hold; }
 int overlay_wants_quit(void) { return g_want_quit.exchange(false); }
 int overlay_quit_confirm(void) {   /* (window.c, on a request to close the window) 1: the card is up now; 0: it already was, or can't be: quit */
@@ -730,8 +732,10 @@ static void pad_bindings(void) {
 	}
 	if (ImGui::Button(ui_tr("ctrl.reset_pad"))) { window_pad_reset(); g_pad_rebind = -1; }
 }
+static void psnova_menu_buttons(void);   /* psnova_pages.inc */
 static void page_controls(void) {
 	prefs_load();
+	psnova_menu_buttons();
 	pad_bindings();
 	section_label(ui_tr("ctrl.input"));
 	if (ui::rows_begin("input")) {
@@ -1007,7 +1011,8 @@ static void build_ui(void) {
 		const int type = ids && n > 0 ? (int)SDL_GetGamepadTypeForID(ids[0]) : -1;
 		SDL_free(ids);
 		const char *deck = std::getenv("SteamDeck");
-		const PadNames *pn = pad_names_of(pad_family(type, deck && !strcmp(deck, "1")));
+		PadNames names = *pad_names_of(pad_family(type, deck && !strcmp(deck, "1"))); const PadNames *pn = &names;
+		if (menu_swap_ab()) { const char *t = names.select; names.select = names.back; names.back = t; }
 		const bool keys = GImGui->NavInputSource == ImGuiInputSource_Keyboard;
 		char hint[200];
 		if (ui::editing()) { if (keys) snprintf(hint, sizeof hint, "%s", ui_tr("foot.edit_key")); else snprintf(hint, sizeof hint, ui_tr("foot.edit_pad"), pn->select, pn->back); }   /* (UI-04) */

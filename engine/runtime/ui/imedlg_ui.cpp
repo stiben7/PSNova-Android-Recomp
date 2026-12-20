@@ -5,6 +5,7 @@
  * the pad arrives as ImGui keys through savedlg_ui's feed (U12c). A key already down when the card appears answers
  * nothing (the press that opened it). The font is Latin-1: the grid holds only characters it can draw. */
 #include "imedlg_ui.h"
+#include "savedlg_ui.h"   /* menu_swap_ab */
 #include "imgui.h"
 #include "imgui_internal.h"   /* (ClearActiveID: a grid key edits the text while the field is being typed into) */
 #include "imedlg.h"
@@ -176,7 +177,8 @@ void imedlg_ui_build(float w, float hgt) {
 	}
 	ImGui::Spacing();
 	ImGui::PushTextWrapPos(0); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-	ImGui::TextWrapped("Keyboard: type, Enter OK, Esc cancel. Pad: Cross types the key, Square deletes, Triangle space, L1 shift, Start OK, Circle cancel.");
+	const bool swap = menu_swap_ab() != 0;
+	ImGui::TextWrapped("Keyboard: type, Enter OK, Esc cancel. Pad: %s types the key, Square deletes, Triangle space, L1 shift, Start OK, %s cancel.", swap ? "Circle" : "Cross", swap ? "Cross" : "Circle");
 	ImGui::PopStyleColor(); ImGui::PopTextWrapPos();
 	if (ImGui::Button("Cancel") && g_armed) answer = 0;
 	ImGui::SameLine();

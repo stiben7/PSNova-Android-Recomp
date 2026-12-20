@@ -713,6 +713,15 @@ static void screen_finger(const SDL_Event *e) {
  * the touch arrives, and the game's next look at the panel has it. Only a finger for the game's panel is taken (and dropped
  * from the queue): one over the settings button or an on-screen button, or with a menu or a dialog up, goes the usual way.
  * RECOMP_TOUCH_EARLY=0: off (the A/B) */
+/* Another app in front: SDL holds the window thread in its event call until the player is back, and the game drew on
+ * without it. Nothing retired those frames, so its memory grew past 5 GB and Android closed the game, with whatever was
+ * not saved. Called from within that event call, before the hold and after it. */
+static bool SDLCALL background_watch(void *ud, SDL_Event *e) {
+	(void)ud;
+	if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) { overlay_set_background(1); fprintf(stderr, "    window: in the background, the game is paused\n"); }
+	else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) { overlay_set_background(0); fprintf(stderr, "    window: back on the screen\n"); }
+	return true;
+}
 static bool SDLCALL finger_early(void *ud, SDL_Event *e) {
 	(void)ud;
 	if (e->type != SDL_EVENT_FINGER_DOWN && e->type != SDL_EVENT_FINGER_MOTION && e->type != SDL_EVENT_FINGER_UP && e->type != SDL_EVENT_FINGER_CANCELED) return true;
@@ -932,6 +941,8 @@ static uint32_t gtl[GSLOTS];   /* each one's mip levels (window_present_gpu: mor
 void window_pixel_size(uint32_t *w, uint32_t *h) { *w = win_pw; *h = win_ph; }
 static uint64_t gready_us[GSLOTS];   /* when each was handed over (the game's flip, as the GPU backend presents it): RECOMP_LATENCY_LOG */
 static int frames_in_flight = 2;
+int display_frame_rate(void);   /* display.c: 30, 60 or 120 */
+static int fif_auto;   /* no choice made: 1 up to 60 fps (the least delay), 2 at 120 (window loop: fast) */
 /* the overlay needs real pixels to blend against, and the GPU-rendered path's frame never otherwise
  * touches the CPU; these two transfer buffers (one each direction -- SDL_GPU's usage hint may pick
  * different memory for them, so one buffer doesn't stand in for both) round-trip it through the
@@ -1053,6 +1064,51 @@ void window_present_gpu(void *src, uint32_t w, uint32_t h, int raw) {
 		}
 	}
 	pthread_mutex_unlock(&lock);
+}
+/* The game's newest frame, without the overlay, made smaller into w x h RGBA pixels (save_pic.c: the picture of a save).
+ * Rendered at twice the size first and averaged here, so thin lines do not break up. Called from a game thread, once a
+ * save: it waits for the GPU. 0 when there is no frame. */
+int window_snapshot(uint8_t *rgba, uint32_t w, uint32_t h) {
+	if (!active || !gpu || !w || !h) return 0;
+	const uint32_t W = 2 * w, H = 2 * h;
+	SDL_GPUTextureCreateInfo ci = { .type = SDL_GPU_TEXTURETYPE_2D, .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+		.width = W, .height = H, .layer_count_or_depth = 1, .num_levels = 1, .sample_count = SDL_GPU_SAMPLECOUNT_1 };
+	SDL_GPUTransferBufferCreateInfo bi = { .usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, .size = 4 * W * H };
+	SDL_GPUTexture *small = SDL_CreateGPUTexture(gpu, &ci); SDL_GPUTransferBuffer *buf = SDL_CreateGPUTransferBuffer(gpu, &bi);
+	SDL_GPUFence *fence = 0; int ok = 0;
+	pthread_mutex_lock(&lock);   /* (the frame's slot is not replaced before this copy of it is queued) */
+	SDL_GPUCommandBuffer *cmd = small && buf && gidx >= 0 && gtex[gidx] ? SDL_AcquireGPUCommandBuffer(gpu) : 0;
+	if (cmd) {
+		uint32_t fw = gtw[gidx], fh = gth[gidx], level = 0;
+		while (level + 1 < gtl[gidx] && (fw >> (level + 1)) >= W) level++;
+		fw >>= level; fh >>= level;
+		uint32_t cw = fw, ch = (uint32_t)((uint64_t)fw * h / w);   /* (cut to the picture's shape) */
+		if (ch > fh) { ch = fh; cw = (uint32_t)((uint64_t)fh * w / h); }
+		SDL_GPUBlitInfo blit = { .source = { .texture = gtex[gidx], .mip_level = level, .x = (fw - cw) / 2, .y = (fh - ch) / 2, .w = cw, .h = ch },
+			.destination = { .texture = small, .w = W, .h = H }, .load_op = SDL_GPU_LOADOP_DONT_CARE, .filter = SDL_GPU_FILTER_LINEAR };
+		SDL_BlitGPUTexture(cmd, &blit);
+		SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+		SDL_GPUTextureRegion r = { .texture = small, .w = W, .h = H, .d = 1 };
+		SDL_GPUTextureTransferInfo t = { .transfer_buffer = buf, .pixels_per_row = W, .rows_per_layer = H };
+		SDL_DownloadFromGPUTexture(cp, &r, &t);
+		SDL_EndGPUCopyPass(cp);
+		fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+	}
+	pthread_mutex_unlock(&lock);
+	if (fence) {
+		const uint8_t *p = SDL_WaitForGPUFences(gpu, true, &fence, 1) ? SDL_MapGPUTransferBuffer(gpu, buf, false) : 0;
+		SDL_ReleaseGPUFence(gpu, fence);
+		if (p) {
+			for (uint32_t y = 0; y < h; y++) for (uint32_t x = 0; x < w; x++) for (int c = 0; c < 4; c++) {
+				const uint8_t *q = p + (2 * y * W + 2 * x) * 4 + c;
+				rgba[(y * w + x) * 4 + c] = (uint8_t)((q[0] + q[4] + q[4 * W] + q[4 * W + 4] + 2) / 4);
+			}
+			SDL_UnmapGPUTransferBuffer(gpu, buf); ok = 1;
+		}
+	}
+	if (buf) SDL_ReleaseGPUTransferBuffer(gpu, buf);
+	if (small) SDL_ReleaseGPUTexture(gpu, small);
+	return ok;
 }
 /* RECOMP_OVERLAY_DUMP=path.ppm (a verification aid, no window needed): the first time this frame
  * passes through here, render the in-game menu once, forced open, over a copy of it, and write the
@@ -1379,6 +1435,7 @@ void window_run(void *(*fn)(void *), void *arg) {
 	 * settings "frames_in_flight" 1..3 (RECOMP_FRAMES_IN_FLIGHT wins) */
 	if (gpu) {
 		frames_in_flight = getenv("RECOMP_FRAMES_IN_FLIGHT") ? atoi(getenv("RECOMP_FRAMES_IN_FLIGHT")) : settings_int("frames_in_flight", 1);
+		fif_auto = !getenv("RECOMP_FRAMES_IN_FLIGHT") && !settings_int("frames_in_flight", 0);
 		if (frames_in_flight < 1) frames_in_flight = 1; if (frames_in_flight > 3) frames_in_flight = 3;
 		if (!SDL_SetGPUAllowedFramesInFlight(gpu, (Uint32)frames_in_flight)) { fprintf(stderr, "frames in flight %d refused (%s): SDL's 2\n", frames_in_flight, SDL_GetError()); frames_in_flight = 2; }
 	}
@@ -1404,6 +1461,7 @@ void window_run(void *(*fn)(void *), void *arg) {
 	int first_frame_submitted = 0;
 	active = 1;
 	{ const char *e = getenv("RECOMP_TOUCH_EARLY"); if (!e || *e != '0') SDL_SetEventFilter(finger_early, 0); }
+	SDL_AddEventWatch(background_watch, 0);
 	Game g = {fn, arg};
 	pthread_t t;
 	pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 64u << 20);
@@ -1843,6 +1901,24 @@ void window_run(void *(*fn)(void *), void *arg) {
 			frame_wait(overlay_game_paused() ? period : period + period / 4);
 			last_paced_us = SDL_GetTicksNS() / 1000;
 		}
+		static SDL_GPUFence *frame_fence[3]; static uint64_t frame_seq[3]; static int frame_fi;
+		static uint64_t shown_us;   /* when this loop last sent a picture */
+		/* A picture is sent once the game has a new one. This loop went round at every refresh: at 60 fps on a 120 Hz screen
+		 * each frame was drawn and composed twice. The menus and cards move by themselves, so they still go at every
+		 * refresh; with no new frame (a loading screen) the overlay goes 30 times a second. Buttons are read every 4 ms. */
+		if (!self_paced && first_frame_submitted && !overlay_is_open() && !overlay_dialog_active() && !overlay_intro_up() && !overlay_game_paused()) {
+			pthread_mutex_lock(&lock);
+			if (!new_frame && !gnew) {
+				struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
+				ts.tv_nsec += 4000000; if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
+				pthread_cond_timedwait(&frame_c, &lock, &ts);
+			}
+			const int news = new_frame || gnew;
+			for (int j = 0; !news && j < 3; j++) if (frame_fence[j] && frame_seq[j] > wl_done && SDL_QueryGPUFence(gpu, frame_fence[j])) wl_done = frame_seq[j];   /* (the slots it read are free) */
+			pthread_mutex_unlock(&lock);
+			if (!news && SDL_GetTicksNS() / 1000 - shown_us < 33000) continue;
+		}
+		shown_us = SDL_GetTicksNS() / 1000;
 		uint64_t t_blit0 = now_us();
 		SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(gpu);
 		if (!cmd) {
@@ -1858,7 +1934,19 @@ void window_run(void *(*fn)(void *), void *arg) {
 		 * racing every other thread's submit, and then blocks for vsync, so it can't run under the
 		 * host's lock itself; see gpulock.h. The pacing is what it was: the acquire's wait finds the
 		 * fence done and blocks only in nextDrawable, for vsync, as before. */
-		static SDL_GPUFence *frame_fence[3]; static uint64_t frame_seq[3]; static int frame_fi;
+		/* At 120 fps a refresh is 8.3 ms. With one frame in flight this loop could not start the next one before the GPU was
+		 * done with the last, behind the game's own drawing, and missed refreshes: the game made 111 frames a second and 88
+		 * were seen. Two in flight cost about the delay one has at 60. */
+		const int fast = display_frame_rate() >= 120;
+		if (fif_auto && frames_in_flight != (fast ? 2 : 1)) {
+			extern void gfx_lock_enter(void), gfx_lock_leave(void);
+			gfx_lock_enter();
+			for (int j = 0; j < 3; j++) if (frame_fence[j]) { SDL_WaitForGPUFences(gpu, true, &frame_fence[j], 1); SDL_ReleaseGPUFence(gpu, frame_fence[j]); frame_fence[j] = 0;
+				pthread_mutex_lock(&lock); if (frame_seq[j] > wl_done) wl_done = frame_seq[j]; pthread_mutex_unlock(&lock); }
+			if (SDL_SetGPUAllowedFramesInFlight(gpu, fast ? 2 : 1)) { frames_in_flight = fast ? 2 : 1; fprintf(stderr, "    window: %d frame%s in flight\n", frames_in_flight, fast ? "s" : ""); }
+			else fif_auto = 0;
+			gfx_lock_leave();
+		}
 		{ int k = (frame_fi + 3 - frames_in_flight) % 3;   /* the submit SDL's acquire will look at: frames_in_flight back */
 		  if (frame_fence[k]) { SDL_WaitForGPUFences(gpu, true, &frame_fence[k], 1); SDL_ReleaseGPUFence(gpu, frame_fence[k]); frame_fence[k] = 0;
 		    pthread_mutex_lock(&lock); if (frame_seq[k] > wl_done) wl_done = frame_seq[k]; pthread_mutex_unlock(&lock); }
@@ -1905,7 +1993,9 @@ void window_run(void *(*fn)(void *), void *arg) {
 				if (++loops >= 300) { fprintf(stderr, "    cadence: %u window refreshes: game frames shown for 1: %u, 2: %u, 3: %u, 4+: %u\n", loops, hist[1], hist[2], hist[3], hist[4]); loops = 0; memset(hist, 0, sizeof hist); } }
 		}
 		if (gnew && gidx >= 0) {   /* the newest frame once its blit is done; until then the one before stays up */
-			if (!gwfence[gidx] || SDL_QueryGPUFence(gpu, gwfence[gidx]) || gshow < 0) { gshow = gidx; gnew = 0; }
+			/* (at 120 without waiting for it: this loop's draw runs after it on the same queue. Held back a refresh, the next
+			 * frame had often taken its place, and it was never seen) */
+			if (fast || !gwfence[gidx] || SDL_QueryGPUFence(gpu, gwfence[gidx]) || gshow < 0) { gshow = gidx; gnew = 0; }
 		}
 		if (gshow >= 0) gread_seq[gshow] = wl_seq + 1;   /* this loop's submit (below) reads it */
 		SDL_GPUTexture *gsrc = gshow >= 0 ? gtex[gshow] : 0; uint32_t gw = gshow >= 0 ? gtw[gshow] : 0, gh = gshow >= 0 ? gth[gshow] : 0, gl = gshow >= 0 ? gtl[gshow] : 1;

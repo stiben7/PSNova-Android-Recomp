@@ -243,13 +243,16 @@ public class NativActivity extends SDLActivity {
         scroll.addView(box);
         panel.setContentView(scroll);
         panel.setOnDismissListener(dialog -> vitaPanel = false);
+        boolean swap = dev.vitanative.library.MenuButtons.swapped(this);
+        int choose = swap ? android.view.KeyEvent.KEYCODE_BUTTON_B : android.view.KeyEvent.KEYCODE_BUTTON_A;
+        int leave = swap ? android.view.KeyEvent.KEYCODE_BUTTON_A : android.view.KeyEvent.KEYCODE_BUTTON_B;
         panel.setOnKeyListener((dialog, key, event) -> {
-            if (key == android.view.KeyEvent.KEYCODE_BUTTON_B || key == android.view.KeyEvent.KEYCODE_BUTTON_MODE) {
+            if (key == leave || key == android.view.KeyEvent.KEYCODE_BUTTON_MODE) {
                 if (event.getAction() == android.view.KeyEvent.ACTION_UP) panel.dismiss();
                 return true;
             }
             android.view.View focus = panel.getCurrentFocus();
-            if (key == android.view.KeyEvent.KEYCODE_BUTTON_A && focus instanceof android.widget.Button) {
+            if (key == choose && focus instanceof android.widget.Button) {
                 if (event.getAction() == android.view.KeyEvent.ACTION_UP) focus.performClick();
                 return true;
             }
@@ -281,13 +284,13 @@ public class NativActivity extends SDLActivity {
     }
 
     private void closeGame(String title, String text, String yes, boolean openSaves) {
-        new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton("Cancel", null)
+        dev.vitanative.library.MenuButtons.show(new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton("Cancel", null)
                 .setPositiveButton(yes, (dialog, which) -> {
                     if (openSaves) startActivity(new Intent(this, dev.vitanative.library.HomeActivity.class)
                             .putExtra("saves", true)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                     finish();
-                }).show();
+                }));
     }
 
     private static final int EXPORT_SESSION_LOGS = 201;

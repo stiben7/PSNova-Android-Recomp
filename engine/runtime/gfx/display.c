@@ -403,6 +403,7 @@ static void vb_sleep_until(uint64_t at) {   /* at: now_us() time; the thread is 
 	if (!spin) usleep((useconds_t)(at - t));
 	else for (;;) {
 		t = now_us(); if (t >= at) break;
+		if (overlay_paused()) { usleep(2000); continue; }   /* (the clock stands still: the last 200 us would be polled until the game goes on) */
 		uint64_t left = at - t;
 		if (left > spin) usleep((useconds_t)(left / 2)); else sched_yield();
 	}

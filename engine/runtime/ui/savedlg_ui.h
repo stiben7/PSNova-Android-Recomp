@@ -15,6 +15,7 @@ void savedlg_ui_build(float w, float hgt);
 /* one pad button / axis from the host's own pad (window.c's SDL gamepad): becomes the matching ImGui gamepad
  * key, which the dialog reads like any other key (sdl_button/sdl_axis: SDL_GAMEPAD_BUTTON_* / SDL_GAMEPAD_AXIS_*) */
 void savedlg_ui_gamepad_button(int sdl_button, int down);
+int menu_swap_ab(void);   /* the setting: the east button chooses and the south one goes back in the app's own menus */
 void savedlg_ui_gamepad_axis(int sdl_axis, int value);
 void savedlg_ui_gamepad_frame(int pad_connected);   /* (U12c) after the backend frame, before ImGui::NewFrame */
 /* the host stops (or starts) routing the keys and the pad here -- the menu or a dialog closed (or opened): every key and

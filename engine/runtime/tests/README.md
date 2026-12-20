@@ -244,7 +244,7 @@ cancels on Circle, and keeps its arm rule (a key already held when the step appe
         ../../third_party/imgui/imgui.cpp ../../third_party/imgui/imgui_draw.cpp ../../third_party/imgui/imgui_tables.cpp \
         ../../third_party/imgui/imgui_widgets.cpp -o /tmp/savedlg_pad_test -lpthread && /tmp/savedlg_pad_test
 
-It prints `all passed (8 ok)` and exits 0. `-DAPPUTIL_UNDER_TEST='\"<file>\"'` / `-DSAVEDLG_UI_UNDER_TEST='\"<file>\"'`
+It prints `all passed (12 ok)` and exits 0. Case 8 is the "Swap A and B in menus" setting. `-DAPPUTIL_UNDER_TEST='\"<file>\"'` / `-DSAVEDLG_UI_UNDER_TEST='\"<file>\"'`
 compile against different copies for fail-before comparisons.
 
 ## The save dialog on a touch screen: `savedlg_touch_test.cpp`

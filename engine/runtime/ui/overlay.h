@@ -63,6 +63,7 @@ void overlay_toggle(void);
  * is the one flag display.c and window.c's audio poll: the full menu open OR this pause. Closing the
  * full menu (Resume, Escape, F10) clears this pause too. */
 void overlay_set_paused(int on);
+void overlay_set_background(int on);   /* the app left the screen, or came back: the game stands still meanwhile */
 int overlay_game_paused(void);
 
 /* the menu bar (overlay.cpp's own header comment): drawn by overlay_marks while the full menu is closed,

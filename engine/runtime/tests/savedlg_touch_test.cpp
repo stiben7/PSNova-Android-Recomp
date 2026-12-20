@@ -5,7 +5,7 @@
  * already follows the window (ui_scale.h: 720 lines = 1, 1600 lines = 2.2); the dialog put a fixed 1 or 2 (window >= 1400
  * wide) on top of that as a window font scale and sized its box by the same 1 or 2, so at 2560x1600 its text was twice the
  * menu's and the box no longer fitted it. Checked at 960x544, 1920x1080 and 2560x1600: the dialog's text is the menu's size
- * and its box keeps the 960x544 proportions (680 px at a 15 px font).
+ * and its box keeps the 960x544 proportions (760 px at a 15 px font).
  *
  * Part B, the on-screen buttons: with the dialog up, window.c hands what a finger on them presses to the overlay as SDL
  * gamepad events (osb_pad.h's osb_pad_feed -> the overlay's pad feed, savedlg_ui_gamepad_button/axis). Before, the finger
@@ -30,6 +30,7 @@
 #include APPUTIL_UNDER_TEST
 #include "../core/imedlg.c"
 #include SAVEDLG_UI_UNDER_TEST
+#include "save_pic_shim.h"
 #include "imgui_internal.h"
 #include "../ui/ui_scale.h"
 #include "../ui/osb_pad.h"
@@ -125,7 +126,7 @@ int main(void) {
 		snprintf(what, sizeof what, "%.0fx%.0f: the dialog's text is the menu's (%.1f px; menu %.1f)", sizes[i][0], sizes[i][1], font, menu_font);
 		check(what, win && fabsf(font - menu_font) < 0.01f);
 		snprintf(what, sizeof what, "%.0fx%.0f: box width %.0f = 45.3 em (%.1f em)", sizes[i][0], sizes[i][1], win ? win->Size.x : 0, ratio);
-		check(what, win && fabsf(ratio - 680.0f / 15.0f) < 0.5f);
+		check(what, win && fabsf(ratio - 760.0f / 15.0f) < 0.5f);
 		snprintf(what, sizeof what, "%.0fx%.0f: the box fits the window", sizes[i][0], sizes[i][1]);
 		check(what, win && win->Size.x <= sizes[i][0] && win->Size.y <= sizes[i][1]);
 		savedlg_demo(SAVEDLG_NONE); frame();

@@ -11,12 +11,40 @@
  */
 #include "savedlg_ui.h"
 #include "imgui.h"
+#include "imgui_internal.h"
+#include "save_pic.h"
+extern "C" {
+#include "settings.h"
+}
 #include "ui_theme.h"
 #include "savedlg.h"
 #include <SDL3/SDL_gamepad.h>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+
+/* the pictures beside the saves: a few textures, used again and again. The visible rows ask for theirs each frame; a row
+ * whose save has no picture shows the game's cover. */
+struct SavePic { ImTextureData tex; int seq = -1; uint32_t id = 0; int used = -1, has = 0; };
+static const uint32_t PIC_COVER = 0xffffffffu;
+static SavePic *g_pics[9];
+static SavePic *save_pic(uint32_t id, int seq) {
+	const int frame = ImGui::GetFrameCount(); SavePic *best = nullptr;
+	if (id == PIC_COVER) seq = 0;   /* (the same for every dialog) */
+	for (SavePic *&p : g_pics) {
+		if (!p) { if (!best) { p = new SavePic; best = p; } break; }
+		if (p->id == id && p->seq == seq) { p->used = frame; return p->has ? p : nullptr; }
+		if (p->used < frame - 1 && p->id != PIC_COVER && (!best || p->used < best->used)) best = p;
+	}
+	if (!best) return nullptr;
+	ImTextureData &t = best->tex;
+	if (t.Status == ImTextureStatus_Destroyed) { t.Create(ImTextureFormat_RGBA32, SAVE_PIC_W, SAVE_PIC_H); t.UseColors = true; t.Status = ImTextureStatus_WantCreate; ImGui::RegisterUserTexture(&t); }
+	best->id = id; best->seq = seq; best->used = frame;
+	uint8_t *px = (uint8_t *)t.GetPixels();
+	best->has = id == PIC_COVER ? save_pic_cover(px) : save_pic_load(id, px);
+	if (best->has) ImTextureDataQueueUpload(&t, 0, 0, SAVE_PIC_W, SAVE_PIC_H);
+	return best->has ? best : nullptr;
+}
 
 static int g_sd_seq = -1, g_sd_sel; static bool g_sd_armed;
 
@@ -42,7 +70,7 @@ void savedlg_ui_build(float w, float hgt) {
 	const float s = ImGui::GetFontSize() / 15.0f, em = ImGui::GetFontSize();
 	ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2(w, hgt), ui::u32(ui::bg, 0.45f));
 	ImGui::SetNextWindowPos(ImVec2(w * 0.5f, hgt * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-	ImGui::SetNextWindowSize(ImVec2(fminf(w - 32, (kind == SAVEDLG_LIST ? 680 : 480) * s), 0), ImGuiCond_Always);   /* (height 0: fitted every frame) */
+	ImGui::SetNextWindowSize(ImVec2(fminf(w - 32, (kind == SAVEDLG_LIST ? 760 : 480) * s), 0), ImGuiCond_Always);   /* (height 0: fitted every frame) */
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::surface); ImGui::SetNextWindowBgAlpha(0.97f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 18 * s);
 	ImGui::Begin("##savedlg", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
@@ -61,7 +89,7 @@ void savedlg_ui_build(float w, float hgt) {
 		if (g_sd_sel >= v.nrows) g_sd_sel = v.nrows ? v.nrows - 1 : 0;
 		if (!v.nrows) ImGui::TextDisabled("There is no saved data.");
 		else {
-			const float lh = ImGui::GetTextLineHeight(), gap = 10 * s, rowh = 3 * lh + 34 * s, step = rowh + gap;
+			const float lh = ImGui::GetTextLineHeight(), gap = 10 * s, rowh = 3 * lh + 46 * s, step = rowh + gap;
 			const float room = hgt * 0.92f - 13 * em, want = step * (float)v.nrows;   /* (as many as fit, the next one showing: the list goes on) */
 			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, gap));
 			ImGui::BeginChild("rows", ImVec2(0, fmaxf(step, fminf(want, room))), 0, ImGuiWindowFlags_NoNav);
@@ -79,15 +107,22 @@ void savedlg_ui_build(float w, float hgt) {
 				if (sel) dl->AddRectFilled(p, q, ui::u32(ui::accent, 0.12f), round);
 				dl->AddRect(p, q, sel ? ui::u32(ui::accent) : ui::u32(ui::border, 0.7f), round, sel ? 2.2f * s : 1.0f * s);
 				/* the slot's number, or a plus on an empty one */
-				const float badge = 44 * s; const ImVec2 c(p.x + pad + badge * 0.5f, p.y + rowh * 0.5f);
-				dl->AddRectFilled(ImVec2(c.x - badge * 0.5f, c.y - badge * 0.5f), ImVec2(c.x + badge * 0.5f, c.y + badge * 0.5f), r.exists ? ui::u32(ui::accent, 0.18f) : ui::u32(ui::muted, 0.10f), 12 * s);
+				const float edge = 8 * s, ph = rowh - 2 * edge, badge = ph * SAVE_PIC_W / SAVE_PIC_H, pr = 9 * s;
+				const ImVec2 a(p.x + edge, p.y + edge), b(a.x + badge, a.y + ph), c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+				dl->AddRectFilled(a, b, r.exists ? ui::u32(ui::accent, 0.14f) : ui::u32(ui::muted, 0.10f), pr);
 				if (r.exists) {
-					char n[12]; snprintf(n, sizeof n, "%d", i + 1); ImFont *f = ImGui::GetFont(); const float fs = em * 1.4f; const ImVec2 ns = f->CalcTextSizeA(fs, FLT_MAX, 0, n);
-					dl->AddText(f, fs, ImVec2(c.x - ns.x * 0.5f, c.y - ns.y * 0.5f), ui::u32(ui::accent), n);
+					SavePic *pic = ImGui::IsItemVisible() ? save_pic(r.id, v.seq) : nullptr;
+					if (!pic && ImGui::IsItemVisible()) pic = save_pic(PIC_COVER, 0);
+					if (pic) dl->AddImageRounded(pic->tex.GetTexRef(), a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, pr);
+					char n[12]; snprintf(n, sizeof n, "%d", i + 1); const ImVec2 ns = ImGui::CalcTextSize(n);
+					const float cw = fmaxf(ns.x + 12 * s, lh + 4 * s), chh = lh + 4 * s;
+					dl->AddRectFilled(a, ImVec2(a.x + cw, a.y + chh), ui::u32(ui::bg, 0.78f), pr, ImDrawFlags_RoundCornersTopLeft | ImDrawFlags_RoundCornersBottomRight);
+					dl->AddText(ImVec2(a.x + (cw - ns.x) * 0.5f, a.y + 2 * s), ui::u32(ui::accent), n);
+					dl->AddRect(a, b, ui::u32(ui::border, 0.8f), pr, 1.0f * s);
 				} else {
 					dl->AddLine(ImVec2(c.x - 8 * s, c.y), ImVec2(c.x + 8 * s, c.y), ui::u32(ui::muted), 2.5f * s); dl->AddLine(ImVec2(c.x, c.y - 8 * s), ImVec2(c.x, c.y + 8 * s), ui::u32(ui::muted), 2.5f * s);
 				}
-				const float tx = p.x + pad * 2 + badge, right = q.x - pad; float x2 = right;
+				const float tx = b.x + pad, right = q.x - pad; float x2 = right;
 				if (r.exists && r.date[0]) {
 					const float dw = ImGui::CalcTextSize(r.date).x; x2 = right - dw - pad;
 					dl->AddText(ImVec2(right - dw, p.y + pad), ui::u32(ui::muted), r.date);
@@ -158,9 +193,18 @@ static void sdlg_gamepad_mark(void) {
 /* (U12c) the host's one pad feed for every ImGui surface (the full menu too, not just this dialog): every SDL
  * button and axis to its ImGui key. The SDL3 backend is in manual mode with no pads (overlay.cpp), so these
  * events are the only source of ImGui's gamepad keys. */
+int menu_swap_ab(void) { return settings_int("menu_swap_ab", 0) != 0; }
 void savedlg_ui_gamepad_button(int sdl_button, int down) {
 	if (!ImGui::GetCurrentContext()) return;
 	sdlg_gamepad_mark();
+	/* (menu_swap_ab) the app's own menus and dialogs take Circle as choose and Cross as back, as this game does. A button
+	 * let go releases the key it pressed, also when the setting changed in between. The game never gets this feed. */
+	static bool swapped[2];
+	if (sdl_button == SDL_GAMEPAD_BUTTON_SOUTH || sdl_button == SDL_GAMEPAD_BUTTON_EAST) {
+		bool &was = swapped[sdl_button == SDL_GAMEPAD_BUTTON_EAST];
+		if (down) was = menu_swap_ab();
+		if (was) sdl_button = sdl_button == SDL_GAMEPAD_BUTTON_SOUTH ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH;
+	}
 	ImGuiKey k;
 	switch (sdl_button) {
 		case SDL_GAMEPAD_BUTTON_SOUTH: k = ImGuiKey_GamepadFaceDown; break;   /* Cross: the dialog's K_OK, nav activate */

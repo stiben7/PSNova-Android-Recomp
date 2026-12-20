@@ -30,6 +30,7 @@
 #include APPUTIL_UNDER_TEST
 #include "../core/imedlg.c"   /* (HLE-LIB-05: apputil.c's IME dialog shares its state) */
 #include SAVEDLG_UI_UNDER_TEST
+#include "save_pic_shim.h"
 #include <SDL3/SDL_gamepad.h>
 
 uint8_t *recomp_mem;

@@ -16,8 +16,9 @@ PSNova Recomp is a static recompilation of Phantasy Star Nova (PCSG00351) for An
 * A floating blue settings menu that opens over the game.
 * A settings cog that you can move, resize, restyle, lock or turn off. Start + Select always opens the menu.
 * Native touch with low delay. The game gets your finger as soon as Android does.
-* Button mapping for every Vita button.
+* Button mapping for every Vita button. You can also swap A and B in the app's menus only.
 * On screen controls for phones. They hide by themselves when the device has a controller.
+* A picture of the scene for each save, shown in the save list.
 * Save backup, restore, import and export.
 * Custom GPU drivers for Adreno.
 

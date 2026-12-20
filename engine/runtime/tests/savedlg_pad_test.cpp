@@ -30,6 +30,7 @@
 #include APPUTIL_UNDER_TEST
 #include "../core/imedlg.c"   /* (HLE-LIB-05: apputil.c's IME dialog shares its state) */
 #include SAVEDLG_UI_UNDER_TEST
+#include "save_pic_shim.h"
 #include <SDL3/SDL_gamepad.h>
 
 /* ---- apputil.c expects these (same shim style as dlg_term_test.c) ---- */
@@ -165,8 +166,21 @@ int main(void) {
 	press(SDL_GAMEPAD_BUTTON_SOUTH);
 	check("a press whose release went to the game doesn't block the next step", sd.sub == ST_FINISHED && sd.result == 0 && sd.slot == 7);
 
+	/* Case 8: "Swap A and B in menus" -- Circle chooses and Cross goes back, and a button held while the setting changes
+	 * still releases the key it pressed. */
+	settings_set_int("menu_swap_ab", 1);
+	open_list(8); frame(); press(SDL_GAMEPAD_BUTTON_EAST);
+	check("swapped: Circle answers the focused row", sd.sub == ST_FINISHED && sd.result == 0 && sd.slot == 7);
+	open_list(9); frame(); press(SDL_GAMEPAD_BUTTON_SOUTH);
+	check("swapped: Cross cancels the step", sd.sub == ST_FINISHED && sd.result == 1);
+	savedlg_ui_gamepad_button(SDL_GAMEPAD_BUTTON_EAST, 1); frame();
+	settings_set_int("menu_swap_ab", 0);
+	savedlg_ui_gamepad_button(SDL_GAMEPAD_BUTTON_EAST, 0); frame();
+	check("no key stays held when the setting changes under a held button", !ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown) && !ImGui::IsKeyDown(ImGuiKey_GamepadFaceRight));
+	check("the cover for saves without a picture is read once", pic_covers == 1);
+
 	ImGui::DestroyContext();
 	if (fails) { printf("%d checks FAILED\n", fails); return 1; }
-	printf("all passed (8 ok)\n");
+	printf("all passed (12 ok)\n");
 	return 0;
 }

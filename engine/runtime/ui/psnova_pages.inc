@@ -68,6 +68,16 @@ static void page_graphics(void) {
 	}
 }
 
+/* the first rows of the Controls page */
+static void psnova_menu_buttons(void) {
+	section_label("Menus");
+	if (ui::rows_begin("c_menu")) {
+		ui::row("Swap A and B in menus", "Only for these settings, the save list and the app's own screens. The game's buttons stay the same.", note_int("menu_swap_ab", settings_int("menu_swap_ab", 0)));
+		pn_toggle("menu_swap_ab", 0);
+		ui::rows_end();
+	}
+}
+
 static void page_psnova(void) {
 	prefs_load();
 	if (!ui::rows_begin("pn_game")) return;
@@ -76,7 +86,7 @@ static void page_psnova(void) {
 		int l[3], n = fr_list(display_frame_rates_allowed(), l), cur = fr_effective(P.fr, display_frame_rates_allowed()), v = 0;
 		const char *names[3]; for (int i = 0; i < n; i++) { names[i] = all[l[i] >= 120 ? 2 : l[i] >= 60 ? 1 : 0]; if (l[i] == cur) v = i; }
 		if (ui::segmented(names, n, &v)) set_frame_rate(l[v]);
-		if (cur >= 120) { ImGui::PushTextWrapPos(0.0f); ImGui::TextColored(ui::warn, "120 is experimental. It needs a 120 Hz screen, and some things may run too fast."); ImGui::PopTextWrapPos(); } }
+		if (cur >= 120) { ImGui::PushTextWrapPos(0.0f); ImGui::TextColored(ui::warn, "120 is experimental. It needs a 120 Hz screen and a fast device. The speed stays right when the frame rate drops."); ImGui::PopTextWrapPos(); } }
 	ui::row("Camera speed", "How fast the right stick turns the camera.", note_flt("camera_speed", settings_float("camera_speed", 1.0)));
 	pn_percent("camera_speed", 1.0, 25, 150);
 	ui::row(ui_tr("game.volume"), nullptr, note_flt("volume", P.vol));

@@ -59,6 +59,7 @@ public final class HomeActivity extends Activity {
     private boolean working;
     private String exportName = "";
     private String shown = "";
+    private boolean swapButtons;
     private String panel = ""; // what the home screen shows: the menu, "settings" or "about"
     private android.graphics.Bitmap cover, logo;
     private boolean artAsked;
@@ -102,8 +103,16 @@ public final class HomeActivity extends Activity {
         setIntent(intent);
     }
 
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        android.view.KeyEvent other = swapButtons ? MenuButtons.map(event) : null;
+        if (other == null) return super.dispatchKeyEvent(event);
+        super.dispatchKeyEvent(other);
+        return true;
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        swapButtons = MenuButtons.swapped(this);
         handler.post(tick);
         if (getIntent().getBooleanExtra("saves", false)) { // "Load or import a save" in the game
             getIntent().removeExtra("saves");
@@ -615,9 +624,9 @@ public final class HomeActivity extends Activity {
             return;
         }
         List<String> all = names;
-        new AlertDialog.Builder(this).setTitle(title)
+        MenuButtons.show(new AlertDialog.Builder(this).setTitle(title)
                 .setItems(all.toArray(new String[0]), (dialog, index) -> chosen.pick(all.get(index)))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null));
     }
 
     private void dlcMenu() {
@@ -725,8 +734,8 @@ public final class HomeActivity extends Activity {
         } catch (IOException failure) {
             text = "The log could not be opened.";
         }
-        new AlertDialog.Builder(this).setTitle("Setup log").setMessage(text).setPositiveButton("Close", null)
-                .setNeutralButton("Save", (dialog, which) -> pick(create("text/plain", "psnova-setup-log.txt"), SETUP_LOG)).show();
+        MenuButtons.show(new AlertDialog.Builder(this).setTitle("Setup log").setMessage(text).setPositiveButton("Close", null)
+                .setNeutralButton("Save", (dialog, which) -> pick(create("text/plain", "psnova-setup-log.txt"), SETUP_LOG)));
     }
 
     // ---- Files that the player picked ----
@@ -831,17 +840,17 @@ public final class HomeActivity extends Activity {
     private interface Pick { void at(int index); }
 
     private void menu(String title, String[] rows, Pick pick) {
-        new AlertDialog.Builder(this).setTitle(title).setItems(rows, (dialog, index) -> pick.at(index))
-                .setNegativeButton("Close", null).show();
+        MenuButtons.show(new AlertDialog.Builder(this).setTitle(title).setItems(rows, (dialog, index) -> pick.at(index))
+                .setNegativeButton("Close", null));
     }
 
     private void message(String title, String text) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
+        MenuButtons.show(new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null));
     }
 
     private void ask(String title, String text, String yes, Runnable action) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton("Cancel", null)
-                .setPositiveButton(yes, (dialog, which) -> action.run()).show();
+        MenuButtons.show(new AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton("Cancel", null)
+                .setPositiveButton(yes, (dialog, which) -> action.run()));
     }
 
     private static void set(TextView view, String value) {

@@ -59,6 +59,7 @@ public final class NativeImeDialog {
             if (d.getWindow() != null) {
                 d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
             }
+            dev.vitanative.library.MenuButtons.follow(d);
             d.show();
             field.requestFocus();
             dialog = d;

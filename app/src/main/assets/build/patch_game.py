@@ -14,6 +14,21 @@ PATCHES = {
     0x8178c5f2: ("movs r1, #0x1e", "c->r[1] = psn_fps();"),
     # The limiter waits 60 / target vblanks for each frame.
     0x81a246c2: ("movs r0, #0x3c", "c->r[0] = psn_vblank_hz();"),
+    # A frame's length: the vblanks it took, at most 60 / 15 of them, over the screen's 59.94 a second. At 120 fps the
+    # vblanks come twice as often, so the limit and the rate are twice as high. Two copies: with and without the limiter.
+    0x81a2471c: ("movs r0, #0x3c", "c->r[0] = psn_vblank_hz();"),
+    0x81a247ba: ("movs r0, #0x3c", "c->r[0] = psn_vblank_hz();"),
+    0x81a2475e: ("vldr s1, [r0]", "psn_vblank_rate(&c->vfp.s[1]);"),
+    0x81a247fc: ("vldr s0, [r0]", "psn_vblank_rate(&c->vfp.s[0]);"),
+    # The same length as a whole number of 60ths of a second, for the code that counts in those.
+    0x81a24738: ("strh.w r7, [r0, #0x8c]", "WR16(c->r[0] + 0x8cu, psn_sixtieths(c->r[9], c->r[7]));"),
+    0x81a247d6: ("strh.w r6, [r0, #0x8c]", "WR16(c->r[0] + 0x8cu, psn_sixtieths(c->r[4], c->r[6]));"),
+    # The vblanks since the start. A held button repeats by this count, so menus moved twice as fast at 120 fps.
+    0x81a24790: ("ldr r0, [r0]", "c->r[0] = psn_ticks(c->r[0]);"),
+    # The camera's shutter stays open at most one frame. At 120 fps that would make the picture darker.
+    0x82092d0a: ("ldr.w r2, [r1, #0xcc]", "c->r[2] = psn_shutter(c->r[2]);"),
+    0x8209920c: ("ldr.w r1, [r0, #0xcc]", "c->r[1] = psn_shutter(c->r[1]);"),
+    0x82099540: ("ldr.w r1, [r0, #0xcc]", "c->r[1] = psn_shutter(c->r[1]);"),
     # The right stick, X and Y, before the game limits them to 16 bits.
     0x81b1cc42: ("rsb lr, lr, r0, asr #6", "c->r[14] = (uint32_t)psn_camera((int32_t)c->r[14]);"),
     0x81b1cc74: ("rsb r3, r3, r0, asr #6", "c->r[3] = (uint32_t)psn_camera((int32_t)c->r[3]);"),
@@ -21,6 +36,8 @@ PATCHES = {
     0x81a7f61e: ("vldr s1, [r0, #4]", "psn_bloom(&c->vfp.s[0], &c->vfp.s[1]);"),
 }
 DECLARE = ("extern unsigned psn_fps(void); extern unsigned psn_vblank_hz(void); "
+           "extern void psn_vblank_rate(uint32_t *rate); extern uint32_t psn_sixtieths(uint32_t timer, uint32_t vblanks); "
+           "extern uint32_t psn_shutter(uint32_t fps); extern uint32_t psn_ticks(uint32_t vblanks); "
            "extern int psn_camera(int axis); extern void psn_bloom(uint32_t *scene, uint32_t *bloom);\n")
 
 

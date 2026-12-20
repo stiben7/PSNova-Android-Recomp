@@ -17,6 +17,7 @@
 #include "overlay.h"   /* (overlay_toast_titled: the network check's notice) */
 #include "platform.h"
 #include "savedlg.h"
+#include "save_pic.h"
 #include "settings.h"
 #include "cdlg.h"
 #include "imedlg.h"
@@ -234,7 +235,7 @@ static void h_save_data_mount(Cpu *c) {
 }
 static void h_save_data_umount(Cpu *c) { (void)c; RET(0); }   /* (mount point): nothing was mounted */
 static void h_save_slot_create(Cpu *c) { RET(slot_write(A0, A1) == 0 ? 0 : 0x80100600u); }   /* (slot id, SceAppUtilSaveDataSlotParam *, mount point) */
-static void h_save_slot_delete(Cpu *c) { char m[1024]; slot_marker(A0, m, sizeof m); RET(unlink(m) == 0 ? 0 : 0x80100641u); }   /* SLOT_NOT_FOUND */
+static void h_save_slot_delete(Cpu *c) { char m[1024]; slot_marker(A0, m, sizeof m); save_pic_remove(A0); RET(unlink(m) == 0 ? 0 : 0x80100641u); }   /* SLOT_NOT_FOUND */
 /* (ISSUE-21) the status (+0) is the system's answer, not what the game stored: a slot that is there reads AVAILABLE (0),
  * as Vita3K 3ab53c9d SceAppUtil.cpp sceAppUtilSaveDataSlotGetParam. Terraria stores BROKEN (1) in its own param; read
  * back, it took its slot as broken, asked to delete it (the message dialog answers yes) and wiped every save at start. */
@@ -313,6 +314,7 @@ static void h_save_data_save(Cpu *c) {
 		close(fd);
 		fprintf(stderr, "    save %s: %u bytes at %llu\n", path ? (char *)G(path) : "", size, (unsigned long long)off);
 	}
+	if (A0) save_pic_write(RD32(A0));
 	if (A0) slot_write(RD32(A0), RD32(A0 + 4));   /* the slot: created or updated, its param replaced when one is given */
 	if (STK(0)) WR32(STK(0), 0);
 	save_io_time(&t0);
@@ -523,6 +525,7 @@ static void sd_step(uint32_t prm, int init) {
 }
 static void h_save_dlg_init(Cpu *c) {
 	if (!A0) { RET(0x80020402u); return; }   /* SCE_COMMON_DIALOG_ERROR_NULL */
+	if (RD32(A0 + 0x54) == 1) save_pic_hold();   /* (a save: the scene behind the dialog is the save's picture) */
 	pthread_mutex_lock(&sd_mu); sd.open = 1; sd_step(A0, 1); pthread_mutex_unlock(&sd_mu);
 	RET(0);
 }
