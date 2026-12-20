@@ -1,12 +1,12 @@
 <p align="center"><img src="docs/icon.svg" width="120" alt=""></p>
-<h1 align="center">PSNova Recomp</h1>
+<h1 align="center">PSNova Recomp for Android (arm64)</h1>
 <p align="center">Phantasy Star Nova as a native Android app. Bring your own copy of the game.</p>
 
 PSNova Recomp is a static recompilation of Phantasy Star Nova (PCSG00351) for Android. The app reads the game from your own dump, turns its code into a program for your device, and runs it. It is made for one game only.
 
 **This is a free, unofficial fan project.** It has no game files, no firmware and no keys for your games inside. It is not linked to SEGA or Sony. You need your own copy of the game.
 
-**Status:** the game runs and is being tested on one device, an Odin 2 Portal. There is no APK to download yet. Until the first release, build it yourself with the steps below.
+**Status:** the game runs and is being tested on one device, an Odin 2 Portal. You can download the APK from the [Releases page](https://github.com/stiben7/PSNova-Android-Recomp/releases/latest). It needs a 64 bit ARM (arm64) Android device. You can also build it yourself with the steps below.
 
 ## What you get
 
@@ -31,7 +31,7 @@ PSNova Recomp is a static recompilation of Phantasy Star Nova (PCSG00351) for An
 
 ## Install and first run
 
-1. Install the APK. It will be on the Releases page after the first release. For now, build it yourself.
+1. Download `psnova-recomp-android-arm64.apk` from the [Releases page](https://github.com/stiben7/PSNova-Android-Recomp/releases/latest) and install it. It needs a 64 bit ARM (arm64) Android device.
 2. Open the app. Under **Your game**, choose the folder or ZIP of your dump. The app checks the title, the version and the encryption.
 3. Under **PS Vita system files**, tap **Download**. The app gets firmware 3.74 from PlayStation's own server. You can also choose a `PSVUPDAT.PUP` that you have.
 4. Tap **Set up game** and wait. This takes a while, but you only do it once. Keep the device charged.
